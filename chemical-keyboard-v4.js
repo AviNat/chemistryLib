@@ -4660,30 +4660,44 @@ ChemicalKeyboard.prototype.build=function(){
 
   lowerRow.appendChild(atomsPanel);
 
-  atomsGrid=node("div");
-
   /*
-   * 6 grid columns: elements take 2 (3 per row), molecule keys take 3 (2 per row, wider labels like Cr₂O₇²⁻).
    * Molecule keys (config.molecules, MOLECULES-DESIGN.md) come first, at the top of the panel; each types the
-   * characters of its formula (insertMolecule) - not one unit.
+   * characters of its formula (insertMolecule) - not one unit. 2026-12-01 (the user): 3 per row when they fit -
+   * a wrapping row where each key is at least a third of the row and grows to its label: short ones (H₂O, CO₂,
+   * NH₃) 3 in a row, a long one (Cr₂O₇²⁻, C₆H₁₂O₆) takes the room of 2 or a whole row; the rows stay full (grow),
+   * the teacher's order is kept. A very long label gets a smaller font.
    */
+  /* a fatty-acid question has the group keys of the chain unless the teacher chose others */
+  this.moleculeKeys=moleculeKeysFrom(this.config.molecules||(this.config.lipids?LIPID_GROUP_KEYS:null));
+  if(this.moleculeKeys.length){
+    var moleculesRow=node("div");
+    apply(moleculesRow,{display:"flex",flexWrap:"wrap",gap:"6px",marginBottom:"6px"});
+    atomsPanel.appendChild(moleculesRow);
+    this.moleculeKeys.forEach(function(key){
+      var size=(key.label||plainFormula(key.formula)).length;
+      var b=btn(moleculesRow,"",function(){self.insertMolecule(key.formula);},
+        moleculeTooltip(key,self.language),
+        {flex:"1 0 calc((100% - 12px) / 3)",minWidth:"max-content",maxWidth:"100%",padding:"0 4px",boxSizing:"border-box",
+          whiteSpace:"nowrap",overflow:"hidden",fontSize:size>11?"13px":size>8?"15px":"16px"});
+      if(key.label)b.textContent=key.label;
+      else b.appendChild(formulaNodes(key.formula));
+    });
+    /* takes the free room of the last row, so a key alone there keeps a third of the row (not the whole row);
+       the negative margin cancels its gap so it never wraps to a row of its own */
+    var filler=node("span");
+    apply(filler,{flex:"1000 1 0",height:"0",marginInlineStart:"-6px"});
+    moleculesRow.appendChild(filler);
+  }
+
+  /* the elements: 4 per row (2026-12-01, the user; was 3) */
+  atomsGrid=node("div");
   apply(atomsGrid,{
     display:"grid",
-    gridTemplateColumns:"repeat(6, 1fr)",
+    gridTemplateColumns:"repeat(4, 1fr)",
     gap:"6px"
   });
 
   atomsPanel.appendChild(atomsGrid);
-
-  /* a fatty-acid question has the group keys of the chain unless the teacher chose others */
-  this.moleculeKeys=moleculeKeysFrom(this.config.molecules||(this.config.lipids?LIPID_GROUP_KEYS:null));
-  this.moleculeKeys.forEach(function(key){
-    var b=btn(atomsGrid,"",function(){self.insertMolecule(key.formula);},
-      moleculeTooltip(key,self.language),
-      {width:"100%",minWidth:"0",gridColumn:"span 3",padding:"0 2px",whiteSpace:"nowrap",overflow:"hidden",fontSize:"16px"});
-    if(key.label)b.textContent=key.label;
-    else b.appendChild(formulaNodes(key.formula));
-  });
 
   common=this.config.elements||(this.config.lipids?["C","H","O"]:COMMON);
   var nameIndex=this.language==="he"?1:this.language==="ar"?2:0;
@@ -4697,8 +4711,7 @@ ChemicalKeyboard.prototype.build=function(){
         sym,
         function(){self.insertText(sym,"normal");},
         tooltip,
-        /* the elements start on a new row: not beside an odd last molecule key (2026-10-17) */
-        {width:"100%",minWidth:"0",gridColumn:i===0&&self.moleculeKeys.length?"1 / span 2":"span 2"}
+        {width:"100%",minWidth:"0",padding:"0"}
       );
     })(common[i]);
   }
@@ -8120,7 +8133,7 @@ function runQuestion(host,cfg,adapter){
   nuclearKeys:NUCLEAR_KEYS,     // particle keys of a nuclear question (config.nuclear)
   plainFormula:plainFormula,    // "H_{2}O" -> "H₂O" (molecule keys in the builder)
   defaultMolecules:function(){ return JSON.parse(JSON.stringify(DEFAULT_MOLECULES)); },   // a copy (the builder's default set)
-  version:"3.8.0"// raise with every change, to see in the console which copy a page runs
+  version:"3.9.0"// raise with every change, to see in the console which copy a page runs
 };
 
 })(window);

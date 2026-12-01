@@ -101,6 +101,13 @@ A "Molecule keys" section after the element keys:
   element panel, 2 per row**, the elements below them 3 per row - one 6-column grid (a molecule key spans 3, an
   element 2). The keyboard window keeps its width; the panel grows downward. Labels drawn with small
   sub/superscripts; tooltip = formula + name.
+- Panel (changed 2026-12-01, library 3.9.0, the user): **elements 4 per row** (a 4-column grid) and **molecule keys
+  up to 3 per row**, in a wrapping row of their own above the elements. Each key is at least a third of the row and
+  grows to its label, so short keys (H₂O, CO₂, NH₃) sit 3 in a row, a longer one (Cr₂O₇²⁻, C₆H₁₂O₆, KMnO₄) takes the
+  room of two, and a very long one (CH₃(CH₂)₁₆COOH) a whole row; the teacher's order is kept and full rows are
+  stretched to the panel's width. An invisible filler at the end keeps a key alone in the last row at a third of the
+  row. The font is 16px, 15px for a label over 8 characters and 13px over 11. The panel keeps its width (190px).
+  Tried with short, mixed and very long sets: no label is cut.
 - Builder: section "Molecule keys (optional)" after the element keys - the teacher types a formula with the keyboard,
   an optional name, "Add the key" (checked with `ChemicalGrammar.validate`; duplicates refused). Chips: click removes,
   drag reorders (the element chips' code, generalised). A note lists the keys that appear in the reference answer

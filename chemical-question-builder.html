@@ -224,6 +224,8 @@ dialog#stackHelp::backdrop{background:rgba(20,30,40,.35)}
     <label class="check"><input type="radio" name="elementsMode" value="none"><span data-t="elementsNone"></span></label>
   </div>
   <div class="hint" data-t="elementsHint"></div>
+  <label class="check"><input type="checkbox" id="elementTable"><span data-t="elementTable"></span></label>
+  <label class="check"><input type="checkbox" id="addPickedElements"><span data-t="addPickedElements"></span></label>
   <div class="ref-elements">
     <span data-t="refElementsTitle"></span>
     <span class="chips inline" id="refElements"></span>
@@ -552,7 +554,9 @@ const TEXT={
     issueStackSame:"The score and the answer need two different STACK inputs.",
     secElements:"Element keys on the panel",
     elementsDefault:"Default set", elementsCustom:"Custom", elementsNone:"None (the student uses the full list)",
-    elementsHint:"Every element can always be reached through the keyboard's full alphabetical list, so the panel may be empty.",
+    elementsHint:"Every element can always be reached through the keyboard's full list (the All key), so the panel may be empty.",
+    elementTable:"The full list is the periodic table: one click types the element (off: two steps, the initial letter and then the element)",
+    addPickedElements:"An element the student picks from the full list gets a key on the panel (up to 5; a sixth replaces the oldest)",
     addFromReference:"Add the elements of the reference answer",
     startFromDefault:"Start from the default set",
     clearElements:"Clear",
@@ -727,7 +731,9 @@ const TEXT={
     issueStackSame:"הציון והתשובה צריכים שני קלטי STACK שונים.",
     secElements:"מקשי היסודות בלוח",
     elementsDefault:"ברירת המחדל", elementsCustom:"בחירה אישית", elementsNone:"ללא (התלמיד משתמש ברשימה המלאה)",
-    elementsHint:"כל יסוד זמין תמיד דרך הרשימה המלאה של המקלדת, הממוינת לפי האלף־בית, ולכן הלוח יכול להיות ריק.",
+    elementsHint:"כל יסוד זמין תמיד דרך הרשימה המלאה של המקלדת (המקש \"הכול\"), ולכן הלוח יכול להיות ריק.",
+    elementTable:"הרשימה המלאה היא הטבלה המחזורית: לחיצה אחת מקלידה את היסוד (כבוי: שני שלבים, האות הראשונה ואחריה היסוד)",
+    addPickedElements:"יסוד שהתלמיד בוחר מהרשימה המלאה מקבל מקש בלוח (עד 5; השישי מחליף את הוותיק ביותר)",
     addFromReference:"הוספת היסודות שבתשובת הייחוס",
     startFromDefault:"התחלה מברירת המחדל",
     clearElements:"ניקוי",
@@ -902,7 +908,9 @@ const TEXT={
     issueStackSame:"تحتاج الدرجة والإجابة إلى مدخلين مختلفين في STACK.",
     secElements:"مفاتيح العناصر في اللوحة",
     elementsDefault:"المجموعة الافتراضية", elementsCustom:"اختيار مخصص", elementsNone:"بدون (يستخدم الطالب القائمة الكاملة)",
-    elementsHint:"يمكن دائمًا الوصول إلى كل عنصر من خلال القائمة الكاملة المرتبة أبجديًا في لوحة المفاتيح، لذا يمكن أن تكون اللوحة فارغة.",
+    elementsHint:"يمكن دائمًا الوصول إلى كل عنصر من خلال القائمة الكاملة في لوحة المفاتيح (مفتاح \"الكل\")، لذا يمكن أن تكون اللوحة فارغة.",
+    elementTable:"القائمة الكاملة هي الجدول الدوري: نقرة واحدة تكتب العنصر (عند الإيقاف: خطوتان، الحرف الأول ثم العنصر)",
+    addPickedElements:"العنصر الذي يختاره الطالب من القائمة الكاملة يحصل على مفتاح في اللوحة (حتى 5؛ السادس يحل محل الأقدم)",
     addFromReference:"إضافة عناصر الإجابة المرجعية",
     startFromDefault:"البدء من المجموعة الافتراضية",
     clearElements:"مسح",
@@ -1095,7 +1103,9 @@ function newState(){
     conditions:true,
     autoSubscript:true,
     ionKeys:false,
-    clipboard:true,           // the copy / paste menu (library config.clipboard, on unless false)
+    elementTable:false,       // "All" opens the periodic table (library 3.10.0 config.elementPicker:"table")
+    addPickedElements:false,  // an element picked from "All" gets a key, up to 5, FIFO (library 3.10.0)
+    clipboard:true,          // the copy / paste menu (library config.clipboard, on unless false)
     multistage:false,         // a stage of a process: the menu copies single products (library 3.6.0)
     formulaStateKey:false,
     nuclear:false,
@@ -1216,6 +1226,8 @@ function questionConfig(){
   if(!state.conditions) cfg.conditions=false;
   if(!state.autoSubscript) cfg.autoSubscript=false;
   if(state.ionKeys) cfg.ionKeys=true;
+  if(state.elementTable) cfg.elementPicker="table";
+  if(state.addPickedElements) cfg.addPickedElements=true;
   if(!state.clipboard) cfg.clipboard=false;
   else if(state.multistage) cfg.multistage=true;
   if(state.formulaStateKey) cfg.formulaStateKey=true;
@@ -1250,7 +1262,7 @@ function embedConfig(){
   if(full.value) cfg.value=full.value;
   if(full.elementsMode!=="default") cfg.elementsMode=full.elementsMode;
   if(full.elementsMode==="custom") cfg.elements=full.elements;
-  ["distinguishIsomers","conditions","autoSubscript","ionKeys","clipboard","multistage","formulaStateKey","lipids",
+  ["distinguishIsomers","conditions","autoSubscript","ionKeys","elementPicker","addPickedElements","clipboard","multistage","formulaStateKey","lipids",
    "nuclear","particleLabels","autoNuclideNumbers","states","molecules","displayChars","rubric"].forEach(key=>{
     if(full[key]!==undefined) cfg[key]=full[key];
   });
@@ -1280,6 +1292,8 @@ function applyConfig(cfg){
   s.conditions=cfg.conditions!==false;
   s.autoSubscript=cfg.autoSubscript!==false;
   s.ionKeys=cfg.ionKeys===true;
+  s.elementTable=cfg.elementPicker==="table";
+  s.addPickedElements=cfg.addPickedElements===true;
   s.clipboard=cfg.clipboard!==false;
   s.multistage=cfg.multistage===true;
   s.formulaStateKey=cfg.formulaStateKey===true;
@@ -1517,6 +1531,8 @@ function makeEditor(hostId,value,onValue){
   if(!state.conditions) options.conditions=false;
   if(!state.autoSubscript) options.autoSubscript=false;
   if(state.ionKeys) options.ionKeys=true;
+  if(state.elementTable) options.elementPicker="table";
+  if(state.addPickedElements) options.addPickedElements=true;
   if(!state.clipboard) options.clipboard=false;
   else if(state.multistage) options.multistage=true;
   if(state.formulaStateKey) options.formulaStateKey=true;
@@ -2541,6 +2557,8 @@ function renderSettings(){
   $("conditions").checked=state.conditions;
   $("autoSubscript").checked=state.autoSubscript;
   $("ionKeys").checked=state.ionKeys;
+  $("elementTable").checked=state.elementTable;
+  $("addPickedElements").checked=state.addPickedElements;
   $("clipboard").checked=state.clipboard;
   $("multistage").checked=state.multistage;
   $("multistageField").hidden=!state.clipboard;
@@ -2699,6 +2717,8 @@ $("distinguishIsomers").addEventListener("change",e=>{ state.distinguishIsomers=
 $("conditions").addEventListener("change",e=>{ state.conditions=e.target.checked; buildKeyboards(); changed(); });
 $("autoSubscript").addEventListener("change",e=>{ state.autoSubscript=e.target.checked; buildKeyboards(); changed(); });
 $("ionKeys").addEventListener("change",e=>{ state.ionKeys=e.target.checked; buildKeyboards(); changed(); });
+$("elementTable").addEventListener("change",e=>{ state.elementTable=e.target.checked; buildKeyboards(); changed(); });
+$("addPickedElements").addEventListener("change",e=>{ state.addPickedElements=e.target.checked; buildKeyboards(); changed(); });
 $("clipboard").addEventListener("change",e=>{ state.clipboard=e.target.checked; $("multistageField").hidden=!state.clipboard; buildKeyboards(); changed(); });
 $("multistage").addEventListener("change",e=>{ state.multistage=e.target.checked; buildKeyboards(); changed(); });
 $("formulaStateKey").addEventListener("change",e=>{ state.formulaStateKey=e.target.checked; buildKeyboards(); changed(); });

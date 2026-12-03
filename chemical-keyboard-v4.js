@@ -4166,6 +4166,10 @@ ChemicalKeyboard.prototype.setCorrectAnswer=function(value){
  *   autoNuclideNumbers: an element typed at the start of a substance gets its numbers (autoNuclideNumbers).
  * config.states: show the state keys; default true, false in a nuclear question unless set to true.
  * config.molecules: molecule keys (see insertMolecule); default none.
+ * config.elementPicker: "letters" (default) - "All" opens the initial letters, then the elements of a letter;
+ *   "table" - "All" opens the periodic table, one click types the element (3.10.0).
+ * config.addPickedElements: false (default); true - an element picked from "All" that is not on the pad gets a key
+ *   on the pad, at most 5; a sixth throws out the oldest added key (FIFO) (3.10.0).
  * config.lipids: fatty acids / triglycerides (LIPIDS-DESIGN.md) - their keys, group keys COOH CH₃ CH₂ CH=CH and
  *   the elements C H O by default, the shorthand's numbers at the normal level, and their comparison.
  */
@@ -4649,8 +4653,10 @@ ChemicalKeyboard.prototype.build=function(){
    */
   atomsPanel=node("div");
 
+  /* fills the row next to the digits, up to the keyboard's right edge (2026-12-03, the user; was 190px) */
   apply(atomsPanel,{
-    width:"190px",
+    flex:"1 1 190px",
+    minWidth:"190px",
     padding:"8px",
     border:"1px solid #c3ced8",
     borderRadius:"7px",
@@ -4689,44 +4695,51 @@ ChemicalKeyboard.prototype.build=function(){
     moleculesRow.appendChild(filler);
   }
 
-  /* the elements: 4 per row (2026-12-01, the user; was 3) */
+  /* the elements: 5 per row (2026-12-03, the user; was 4, before that 3) */
   atomsGrid=node("div");
   apply(atomsGrid,{
     display:"grid",
-    gridTemplateColumns:"repeat(4, 1fr)",
+    gridTemplateColumns:"repeat(5, 1fr)",
     gap:"6px"
   });
 
   atomsPanel.appendChild(atomsGrid);
 
   common=this.config.elements||(this.config.lipids?["C","H","O"]:COMMON);
+  this.padElements=common.slice();
+  /* config.addPickedElements (3.10.0): an element picked from the full list that is not on the pad gets a key of its
+     own, after the pad's keys; at most MAX_ADDED_ELEMENTS, the oldest goes first (FIFO). Not saved with the answer. */
+  this.addedElements=[];
   var nameIndex=this.language==="he"?1:this.language==="ar"?2:0;
-  for(i=0;i<common.length;i++){
-    (function(sym){
-      var elementName=NAMES[sym]?NAMES[sym][nameIndex]:sym;
-      var tooltip=sym+" — "+elementName;
-
-      btn(
-        atomsGrid,
-        sym,
-        function(){self.insertText(sym,"normal");},
-        tooltip,
-        {width:"100%",minWidth:"0",padding:"0"}
-      );
-    })(common[i]);
-  }
-
-  btn(
-    atomsGrid,
-    t.all,
-    function(){self.openElements();},
-    t.tipAllElements,
-    {
-      width:"100%",
-      gridColumn:"1 / -1",
-      fontSize:"15px"
+  this.renderAtomsGrid=function(){
+    var list=self.padElements.concat(self.addedElements),k;
+    atomsGrid.textContent="";
+    for(k=0;k<list.length;k++){
+      (function(sym,added){
+        var elementName=NAMES[sym]?NAMES[sym][nameIndex]:sym;
+        var b=btn(
+          atomsGrid,
+          sym,
+          function(){self.insertText(sym,"normal");},
+          sym+" — "+elementName,
+          {width:"100%",minWidth:"0",padding:"0"}
+        );
+        if(added&&b){ b.setAttribute("data-added-element",sym); b.style.borderStyle="dashed"; }
+      })(list[k],k>=self.padElements.length);
     }
-  );
+    btn(
+      atomsGrid,
+      t.all,
+      function(){self.openElements();},
+      t.tipAllElements,
+      {
+        width:"100%",
+        gridColumn:"1 / -1",
+        fontSize:"15px"
+      }
+    );
+  };
+  this.renderAtomsGrid();
 
   /*
    * Initial-letter window
@@ -7448,13 +7461,88 @@ ChemicalKeyboard.prototype.closeElementWindows = function () {
   makeDraggable(panel,h);
 };
 
+/* an element picked from the full list (letters or table): typed; with config.addPickedElements, an element that is not
+   on the pad gets a key, at most MAX_ADDED_ELEMENTS - the oldest added key goes first (FIFO) (3.10.0) */
+var MAX_ADDED_ELEMENTS=5;
+ChemicalKeyboard.prototype.pickElement=function(sym){
+  this.insertText(sym,"normal");
+  this.closeElementWindows();
+  if(this.config.addPickedElements&&this.renderAtomsGrid&&
+     this.padElements.indexOf(sym)<0&&this.addedElements.indexOf(sym)<0){
+    this.addedElements.push(sym);
+    while(this.addedElements.length>MAX_ADDED_ELEMENTS)this.addedElements.shift();
+    this.renderAtomsGrid();
+  }
+  this.display.focus();
+};
+
+/* [row, column] in the periodic table; rows 9 and 10 are the f-block (row 8 is a gap) - as in the builder */
+function elementPosition(z){
+  if(z===1)return [1,1];
+  if(z===2)return [1,18];
+  if(z<=10)return [2,z<=4?z-2:z+8];
+  if(z<=18)return [3,z<=12?z-10:z];
+  if(z<=36)return [4,z-18];
+  if(z<=54)return [5,z-36];
+  if(z<=56)return [6,z-54];
+  if(z<=71)return [9,z-54];
+  if(z<=86)return [6,z-68];
+  if(z<=88)return [7,z-86];
+  if(z<=103)return [10,z-86];
+  return [7,z-100];
+}
+
+/* config.elementPicker:"table" (3.10.0): "All" opens the periodic table - one click types the element */
+ChemicalKeyboard.prototype.openElementTable=function(){
+  var self=this,t=T[this.language]||T.en,idx=this.language==="he"?1:this.language==="ar"?2:0,grid,gap,i;
+  this.elementPanel.style.width="min(720px, calc(100vw - 16px))";
+  grid=node("div");
+  grid.setAttribute("data-element-table","");
+  apply(grid,{direction:"ltr",display:"grid",gridTemplateColumns:"repeat(18, minmax(0, 1fr))",gap:"3px"});
+  for(i=0;i<SYMBOLS.length;i++){
+    (function(sym,z){
+      var pos=elementPosition(z),name=NAMES[sym]?NAMES[sym][idx]:sym;
+      var b=node("button",sym);
+      b.type="button";
+      b.title=sym+" — "+name+" ("+z+")";
+      b.setAttribute("aria-label",sym+" — "+name);
+      b.setAttribute("data-symbol",sym);
+      apply(b,{gridRow:String(pos[0]),gridColumn:String(pos[1]),minWidth:"0",height:"30px",padding:"0",
+        border:"1px solid "+(self.padElements.indexOf(sym)>=0?"#2f6f9f":"#8aa"),borderRadius:"4px",
+        background:self.padElements.indexOf(sym)>=0?"#e3eef7":"#fff",fontSize:"13px",cursor:"pointer"});
+      b.addEventListener("click",function(){ self.pickElement(sym); });
+      grid.appendChild(b);
+    })(SYMBOLS[i],i+1);
+  }
+  gap=node("div");
+  apply(gap,{gridRow:"8",gridColumn:"1 / -1",height:"6px"});
+  grid.appendChild(gap);
+  this.elementPanel.appendChild(grid);
+};
+
 ChemicalKeyboard.prototype.openElements=function(){
   var self=this,t=T[this.language]||T.en,seen={},letters=[],grid,i,letter,b,columns;
-   
+
     this.closeElementWindows();
 
     this.elementPanel.textContent="";
     this.makePopupHeader(this.elementPanel,t.elements);
+
+    if(this.config.elementPicker==="table"){
+      this.openElementTable();
+      this.elementPanel.style.display="block";
+      if(!this.elementPanel._positioned){
+        this.elementPanel.style.left=Math.max(8,this.root.offsetLeft+24)+"px";
+        this.elementPanel.style.top=Math.max(8,this.root.offsetTop+40)+"px";
+        this.elementPanel._positioned=true;
+      }
+      /* keep it on the screen: the table is wider than the letters */
+      var r=this.elementPanel.getBoundingClientRect();
+      if(r.right>window.innerWidth-8)this.elementPanel.style.left=Math.max(8,window.innerWidth-8-r.width)+"px";
+      this.elementPanel.focus();
+      return;
+    }
+    this.elementPanel.style.width="310px";
 
     for (i = 0; i < SYMBOLS.length; i++) {
       letter = SYMBOLS[i].charAt(0);
@@ -7590,11 +7678,7 @@ ChemicalKeyboard.prototype.showElementLetter = function (letter) {
         button.addEventListener(
           "click",
           function () {
-            self.insertText(sym, "normal");
-
-            self.atomPanel.style.display = "none";
-
-            self.display.focus();
+            self.pickElement(sym);   /* types it; adds a key with addPickedElements (3.10.0) */
           }
         );
       })(s, b);
@@ -7966,6 +8050,8 @@ function runQuestion(host,cfg,adapter){
   if(cfg.layout)options.layout=cfg.layout;                // "docked": the keys open in place of the answer box
   if(cfg.clipboard===false)options.clipboard=false;       // no copy / paste menu, no Ctrl+C / Ctrl+V
   if(cfg.multistage)options.multistage=true;              // a stage of a process: the menu copies single products
+  if(cfg.elementPicker==="table")options.elementPicker="table";   // "All" opens the periodic table (3.10.0)
+  if(cfg.addPickedElements)options.addPickedElements=true;        // an element picked from "All" gets a key (3.10.0)
 
   /*
    * The platform (adapter): the saved state - the keyboard starts from its answer -, the review flag, and where a
@@ -8133,7 +8219,7 @@ function runQuestion(host,cfg,adapter){
   nuclearKeys:NUCLEAR_KEYS,     // particle keys of a nuclear question (config.nuclear)
   plainFormula:plainFormula,    // "H_{2}O" -> "H₂O" (molecule keys in the builder)
   defaultMolecules:function(){ return JSON.parse(JSON.stringify(DEFAULT_MOLECULES)); },   // a copy (the builder's default set)
-  version:"3.9.0"// raise with every change, to see in the console which copy a page runs
+  version:"3.10.1"// raise with every change, to see in the console which copy a page runs
 };
 
 })(window);

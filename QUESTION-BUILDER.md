@@ -17,6 +17,8 @@ built on the **current** library functionality only.
 | Isomers as different substances | `distinguishIsomers` |
 | Automatic subscript (on by default; off = the student chooses `_` / `^` or the level keys) - 2026-10-15 | `autoSubscript: false` |
 | Ion keys ⁺(aq) / ⁻(aq), a shortcut for charge + (aq) (off by default) - 2026-10-15 | `ionKeys: true` |
+| The full list ("All") is the periodic table: one click types the element, not two steps (initial letter, then the element). Off by default - 2026-12-03, library 3.10.0 | `elementPicker: "table"` |
+| An element picked from the full list that is not on the panel gets a key (dashed border), up to 5; a sixth throws out the oldest added key (FIFO). Not saved with the answer. Off by default - 2026-12-03, library 3.10.0 | `addPickedElements: true` |
 | Key (▢) for a state written as a formula, I₂(CCl₄) (off by default) - 2026-10-15 | `formulaStateKey: true` |
 | Nuclear equation + particle key labels short / full (off; short) - 2026-10-15; adds the rubric rows mass / atomic numbers | `nuclear: true`, `particleLabels` |
 | Nuclear: numbers entered automatically with an element (off) | `autoNuclideNumbers: true` |
